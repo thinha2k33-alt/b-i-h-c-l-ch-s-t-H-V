@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <title>Trắc nghiệm trực tiếp có lưu</title>
+  <style>
+    body { font-family: Arial, sans-serif; padding: 20px; }
+    .question { margin-bottom: 20px; }
+    .answers label { display: block; margin: 5px 0; padding-left: 5px; }
+    .correct { color: green; font-weight: bold; }
+    .wrong { color: red; font-weight: bold; }
+    .correct::before { content: "✅ "; }
+    .wrong::before { content: "❌ "; }
+    input[type="text"], textarea { width: 100%; margin: 5px 0; }
+  </style>
+</head>
+<body>
+  <h1>Trắc nghiệm trực tiếp (có lưu)</h1>
+
+  <h2>Thêm câu hỏi mới</h2>
+  <div>
+    <input type="text" id="newQuestion" placeholder="Nhập câu hỏi">
+    <div id="answerInputs">
+      <input type="text" placeholder="Đáp án 1">
+      <input type="text" placeholder="Đáp án 2">
+    </div>
+    <button onclick="addAnswerInput()">Thêm đáp án</button>
+    <br><br>
+    <label>Chọn đáp án đúng (bắt đầu từ 1): </label>
+    <input type="number" id="correctIndex" min="1" value="1">
+    <br><br>
+    <button onclick="addQuestion()">Thêm câu hỏi</button>
+  </div>
+
+  <h2>Thêm hàng loạt câu hỏi</h2>
+  <textarea id="bulkInput" rows="6" placeholder="Nhập theo định dạng: Câu hỏi|Đáp án 1|Đáp án 2|...|Chỉ số đáp án đúng (bắt đầu từ 1)"></textarea>
+  <button onclick="addBulkQuestions()">Thêm hàng loạt</button>
+
+  <h2>Bài trắc nghiệm</h2>
+  <div id="quiz"></div>
+  <button onclick="submitQuiz()">Nộp bài</button>
+  <button onclick="clearQuestions()">🗑️ Xóa tất cả câu hỏi</button>
+  <div id="result"></div>
+
+  <script>
+    const quizDiv = document.getElementById("quiz");
+    const answerInputsDiv = document.getElementById("answerInputs");
+
+    let questions = JSON.parse(localStorage.getItem("questions")) || [];
+
+    function saveQuestions() {
+      localStorage.setItem("questions", JSON.stringify(questions));
+    }
+
+    function shuffle(array) {
+      for (let i = array.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [array[i], array[j]] = [array[j], array[i]];
+      }
+    }
+
+    function addAnswerInput() {
+      const input = document.createElement("input");
+      input.type = "text";
+      input.placeholder = `Đáp án ${answerInputsDiv.children.length + 1}`;
+      answerInputsDiv.appendChild(input);
+    }
+
+    function addQuestion() {
+      const qText = document.getElementById("newQuestion").value.trim();
+      const answerInputs = Array.from(answerInputsDiv.querySelectorAll("input"));
+      const answers = answerInputs.map(inp => inp.value.trim()).filter(a => a !== "");
+      const correct = parseInt(document.getElementById("correctIndex").value) - 1;
+
+      if (!qText || answers.length < 2 || correct < 0 || correct >= answers.length) {
+        alert("Vui lòng điền đủ thông tin và chọn đáp án đúng hợp lệ!");
+        return;
+      }
+
+      questions.push({ question: qText, answers, correct });
+      saveQuestions();
+
+      document.getElementById("newQuestion").value = "";
+      answerInputs.forEach((inp, i) => i < 2 ? inp.value = "" : inp.remove());
+      document.getElementById("correctIndex").value = 1;
+
+      loadQuiz();
+    }
+
+    function addBulkQuestions() {
+      const bulkText = document.getElementById("bulkInput").value.trim();
+      const lines = bulkText.split("\n");
+
+      lines.forEach(line => {
+        const parts = line.split("|").map(p => p.trim());
+        if (parts.length < 4) return;
+
+        const qText = parts[0];
+        const correctIndex = parseInt(parts[parts.length - 1]) - 1;
+        const answers = parts.slice(1, parts.length - 1);
+
+        if (!qText || correctIndex < 0 || correctIndex >= answers.length) return;
+
+        questions.push({ question: qText, answers, correct: correctIndex });
+      });
+
+      saveQuestions();
+      loadQuiz();
+      document.getElementById("bulkInput").value = "";
+    }
+
+    function clearQuestions() {
+      if (confirm("Bạn có chắc muốn xóa toàn bộ câu hỏi?")) {
+        questions = [];
+        saveQuestions();
+        loadQuiz();
+        document.getElementById("result").innerHTML = "";
+      }
+    }
+
+    function loadQuiz() {
+      quizDiv.innerHTML = "";
+      const shuffledQuestions = [...questions];
+      shuffle(shuffledQuestions);
+
+      shuffledQuestions.forEach((q, i) => {
+        const qDiv = document.createElement("div");
+        qDiv.classList.add("question");
+        qDiv.innerHTML = `<p>${i + 1}. ${q.question}</p>`;
+        const answersDiv = document.createElement("div");
+        answersDiv.classList.add("answers");
+
+        q.answers.forEach((a, j) => {
+          const radio = `<label>
+            <input type="radio" name="q${i}" value="${j}"> ${a}
+          </label>`;
+          answersDiv.innerHTML += radio;
+        });
+
+        qDiv.appendChild(answersDiv);
+        quizDiv.appendChild(qDiv);
+      });
+    }
+
+    function submitQuiz() {
+      let score = 0;
+      const resultDiv = document.getElementById("result");
+      resultDiv.innerHTML = "";
+
+      questions.forEach((q, i) => {
+        const selected = document.querySelector(`input[name="q${i}"]:checked`);
+        const userAnswer = selected ? parseInt(selected.value) : -1;
+
+        const resP = document.createElement("p");
+        if (userAnswer === q.correct) {
+          resP.innerHTML = `Câu ${i + 1}: Đúng!`;
+          resP.classList.add("correct");
+          score++;
+        } else {
+          resP.innerHTML = `Câu ${i + 1}: Sai. Đáp án đúng là: ${q.answers[q.correct]}`;
+          resP.classList.add("wrong");
+        }
+        resultDiv.appendChild(resP);
+
+        const answerInputs = document.querySelectorAll(`input[name="q${i}"]`);
+        answerInputs.forEach((input, j) => {
+          const label = input.parentElement;
+          if (j === q.correct) {
+            label.classList.add("correct");
+          } else if (selected && j === userAnswer) {
+            label.classList.add("wrong");
+          }
+          input.disabled = true;
+        });
+      });
+
+      const scoreP = document.createElement("p");
+      scoreP.innerHTML = `<strong>Tổng điểm: ${score} / ${questions.length}</strong>`;
+      resultDiv.appendChild(scoreP);
+    }
+
+    loadQuiz();
+  </script>
+</body>
+</html>
